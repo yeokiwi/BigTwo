@@ -1,0 +1,25 @@
+{
+  "name": "bigtwo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-time multiplayer Big Two card game with computer players",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "npm --prefix client run dev",
+    "dev": "node scripts/dev.js",
+    "build": "npm --prefix client install && npm --prefix client run build",
+    "test": "node --test --test-reporter=spec tests/*.test.js",
+    "simulate": "node tests/simulate.js",
+    "smoke": "node tests/smoke.mjs",
+    "eval-bots": "node tests/eval-bots.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
+}
