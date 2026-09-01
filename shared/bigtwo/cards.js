@@ -20,6 +20,9 @@ export const THREE_OF_DIAMONDS = 0;
 export const rankOf = (card) => Math.floor(card / 4);
 export const suitOf = (card) => card % 4;
 
+/** `{ rank: '10', suit: 2 }` - what the card components render. */
+export const cardFace = (card) => ({ rank: RANKS[rankOf(card)], suit: suitOf(card) });
+
 /** Human readable label, e.g. `10♥`. */
 export function cardLabel(card) {
   return `${RANKS[rankOf(card)]}${SUIT_SYMBOLS[suitOf(card)]}`;

@@ -274,7 +274,7 @@ input:focus-visible, select:focus-visible, button:focus-visible {
   margin-bottom: 14px;
 }
 .my-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
-.my-name { font-weight: 650; }
+.my-name { font-weight: 650; display: inline-flex; align-items: center; gap: 8px; }
 .turn-flag { color: var(--gold); font-weight: 700; }
 
 .timer { height: 4px; background: rgba(0,0,0,.3); border-radius: 999px; overflow: hidden; margin-bottom: 10px; }
@@ -361,4 +361,192 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
   .card.clickable:not(:disabled):hover { transform: none; }
+}
+
+/* ------------------------------------------------------------ game picker */
+
+.eyebrow {
+  margin: 0 0 2px;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  font-size: 0.72rem;
+  color: var(--gold);
+}
+
+.game-picker {
+  border: none;
+  padding: 0;
+  margin: 0 0 16px;
+  display: grid;
+  gap: 8px;
+}
+.game-picker legend {
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 0;
+  margin-bottom: 6px;
+}
+.game-option {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--panel-border);
+  color: var(--ink);
+  padding: 12px 14px;
+}
+.game-option.chosen {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold) inset;
+}
+.game-name { font-weight: 700; font-size: 1.05rem; }
+.game-tagline { color: var(--muted); font-size: 0.85rem; }
+.game-seats { margin-top: 2px; }
+
+/* ----------------------------------------------------------------- poker */
+
+.poker-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.poker-bar span:nth-child(2) { color: var(--ink); }
+
+.poker-opponents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.poker-seat {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 10px;
+  font-size: 0.85rem;
+  min-width: 0;
+}
+.poker-seat.active { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold) inset; }
+.poker-seat.folded { opacity: 0.45; }
+.poker-seat.out { opacity: 0.4; border-style: dashed; }
+
+.poker-seat-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.poker-seat-head .seat-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poker-seat-cards { display: flex; gap: 3px; min-height: 38px; align-items: center; }
+.poker-seat-meta { display: flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.poker-seat-meta .stack { font-weight: 700; color: var(--gold); }
+.poker-seat-hand { margin-top: 4px; font-size: 0.76rem; color: var(--muted); }
+
+.chip-badge {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.6rem;
+  font-weight: 800;
+  background: #f6f2e6;
+  color: #21331f;
+}
+.chip-badge.role-SB, .chip-badge.role-BB { background: rgba(255, 255, 255, 0.16); color: var(--ink); }
+
+.tag.all-in { background: rgba(226, 114, 91, 0.25); color: #ffb3a3; }
+
+.poker-bet {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.poker-center {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: var(--radius);
+  padding: 14px 10px;
+  text-align: center;
+  margin-bottom: 12px;
+}
+.community { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; }
+.community.small-board { margin-bottom: 12px; }
+.card.slot {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+}
+.card.dim { filter: grayscale(0.7) brightness(0.75); }
+.pot { margin-top: 10px; color: var(--muted); font-size: 0.9rem; }
+.pot strong { color: var(--gold); font-size: 1.15rem; margin-left: 4px; }
+
+.poker-me {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.my-hole { display: flex; gap: 6px; align-items: center; padding: 10px 0; min-height: 76px; }
+.my-bet { color: var(--gold); font-size: 0.82rem; margin-left: 6px; }
+
+.poker-actions { margin-top: 4px; }
+.poker-actions .button-row > button { flex: 1 1 30%; }
+.waiting-actions { padding: 10px 0; text-align: center; }
+.danger-outline { border-color: rgba(226, 114, 91, 0.5); color: #ffb3a3; }
+
+.raise-panel { margin-top: 10px; }
+.raise-panel input[type='range'] { width: 100%; accent-color: var(--gold); padding: 0; }
+.raise-shortcuts { display: flex; gap: 4px; flex-wrap: wrap; justify-content: space-between; }
+.raise-shortcuts .link { text-decoration: none; border: 1px solid var(--panel-border); border-radius: 8px; }
+
+.showdown-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.showdown-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.showdown-list li.won { color: var(--gold); }
+.showdown-list .who { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.showdown-list .cards { display: flex; gap: 3px; }
+
+/* Small cards normally drop their suit pip to save room, but wherever real
+   hands are on show the suit is the whole point. */
+.showdown-list .card.small,
+.community.small-board .card.small,
+.poker-seat-cards .card.small { --w: 32px; }
+.showdown-list .card.small .pip,
+.community.small-board .card.small .pip,
+.poker-seat-cards .card.small .pip { display: block; }
+.showdown-list .hand-name { font-size: 0.78rem; color: var(--muted); flex: 1 1 auto; text-align: right; }
+.showdown-list li.won .hand-name { color: var(--gold); }
+.busted-line { color: #ffb3a3; font-size: 0.85rem; }
+
+@media (max-width: 560px) {
+  .poker-opponents { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
+  .poker-seat { padding: 7px; font-size: 0.76rem; }
+  .poker-actions .button-row > button { flex: 1 1 45%; }
 }

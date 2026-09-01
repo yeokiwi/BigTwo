@@ -1,7 +1,8 @@
 // Socket.IO wiring. Every handler is a thin shell: validate, call into the
 // RoomStore, and let the store's notify callback push fresh per-player views.
 
-import { RoomStore, GameError, sanitizeName } from './rooms.js';
+import { RoomStore, sanitizeName, gameCatalogue } from './rooms.js';
+import { GameError } from './errors.js';
 
 const MAX_ACTIONS_PER_WINDOW = 40;
 const RATE_WINDOW_MS = 5_000;
@@ -77,9 +78,12 @@ export function attachSockets(io) {
       return store.get(socket.data.code);
     };
 
-    socket.on('room:create', handle(({ name }) => {
+    // The home screen renders whatever the server says it can host.
+    socket.emit('catalogue', gameCatalogue());
+
+    socket.on('room:create', handle(({ name, gameType }) => {
       socket.data.name = sanitizeName(name, socket.data.name);
-      const room = store.createRoom({ playerId, name: socket.data.name });
+      const room = store.createRoom({ playerId, name: socket.data.name, gameType });
       enter(room);
       return { code: room.code };
     }));
@@ -104,21 +108,29 @@ export function attachSockets(io) {
       store.setDifficulty(currentRoom(), playerId, difficulty);
     }));
 
-    socket.on('room:rounds', handle(({ rounds }) => {
-      store.setRounds(currentRoom(), playerId, rounds);
+    socket.on('room:config', handle((patch) => {
+      store.configure(currentRoom(), playerId, patch);
     }));
 
-    socket.on('game:start', handle(({ botDifficulty, rounds }) => {
-      store.startGame(currentRoom(), playerId, { botDifficulty, rounds });
+    socket.on('room:seats', handle(({ seats }) => {
+      store.setSeatCount(currentRoom(), playerId, seats);
     }));
 
-    socket.on('game:play', handle(({ cards }) => {
-      if (!Array.isArray(cards)) throw new GameError('Select some cards first.');
-      store.playCards(currentRoom(), playerId, cards.slice(0, 5).map(Number));
+    socket.on('game:start', handle((settings) => {
+      store.startGame(currentRoom(), playerId, settings);
     }));
 
-    socket.on('game:pass', handle(() => {
-      store.passTurn(currentRoom(), playerId);
+    /**
+     * One entry point for every in-game move: Big Two sends play/pass, poker
+     * sends fold/check/call/raise. The room hands it to the game's own rules,
+     * which are the only thing that decides whether it is legal.
+     */
+    socket.on('game:action', handle(({ type, cards, amount }) => {
+      if (typeof type !== 'string' || !type) throw new GameError('Unknown action.');
+      const action = { type };
+      if (Array.isArray(cards)) action.cards = cards.slice(0, 5).map(Number);
+      if (amount !== undefined && amount !== null) action.amount = Number(amount);
+      store.playerAction(currentRoom(), playerId, action);
     }));
 
     socket.on('game:nextRound', handle(() => {

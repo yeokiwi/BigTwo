@@ -4,7 +4,7 @@ import { Scoreboard } from './Scoreboard.jsx';
 
 /** Summary between rounds. The next round deals itself after a short pause. */
 export function RoundEnd({ room, actions }) {
-  const last = room.lastRound;
+  const last = room.game.lastRound;
   const [seconds, setSeconds] = useState(8);
 
   useEffect(() => {

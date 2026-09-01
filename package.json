@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Real-time multiplayer Big Two card game with computer players",
+  "description": "Real-time multiplayer Big Two and Texas Hold'em with computer players",
   "engines": {
     "node": ">=20"
   },
@@ -14,9 +14,13 @@
     "dev": "node scripts/dev.js",
     "build": "npm --prefix client install && npm --prefix client run build",
     "test": "node --test --test-reporter=spec tests/*.test.js",
-    "simulate": "node tests/simulate.js",
-    "smoke": "node tests/smoke.mjs",
-    "eval-bots": "node tests/eval-bots.mjs"
+    "simulate": "node tests/simulate.js && node tests/holdem-simulate.js",
+    "smoke": "node tests/smoke.mjs && node tests/smoke-poker.mjs",
+    "eval-bots": "node tests/eval-bots.mjs",
+    "smoke:bigtwo": "node tests/smoke.mjs",
+    "smoke:poker": "node tests/smoke-poker.mjs",
+    "simulate:bigtwo": "node tests/simulate.js",
+    "simulate:poker": "node tests/holdem-simulate.js"
   },
   "dependencies": {
     "express": "^4.21.2",

@@ -1,5 +1,7 @@
 # Big Two — the rules this app implements
 
+(For poker, see [POKER.md](POKER.md).)
+
 Big Two goes by many house rules. These are the ones the engine in
 `shared/bigtwo/` enforces; the same code validates every play on the server and
 previews it in the browser.

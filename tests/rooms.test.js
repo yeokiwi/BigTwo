@@ -111,10 +111,10 @@ test('bots can be added, removed and re-graded in the lobby', () => {
 test('a new room defaults to ten rounds', () => {
   const { store } = makeStore();
   const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
-  assert.equal(room.totalRounds, DEFAULT_ROUNDS);
+  assert.equal(room.config.rounds, DEFAULT_ROUNDS);
   const view = store.viewFor(room, 'p1');
-  assert.equal(view.totalRounds, DEFAULT_ROUNDS);
-  assert.deepEqual(view.roundOptions, ROUND_OPTIONS);
+  assert.equal(view.game.totalRounds, DEFAULT_ROUNDS);
+  assert.deepEqual(view.options.roundOptions, ROUND_OPTIONS);
 });
 
 test('the host sets the match length before the game starts', () => {
@@ -122,29 +122,29 @@ test('the host sets the match length before the game starts', () => {
   const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
   store.joinRoom(room.code, { playerId: 'p2', name: 'Bob' });
 
-  assert.equal(store.setRounds(room, 'p1', 5), 5);
-  assert.equal(room.totalRounds, 5);
-  assert.equal(room.match.totalRounds, 5);
-  assert.equal(store.viewFor(room, 'p2').totalRounds, 5, 'everyone sees the new length');
+  assert.equal(store.configure(room, 'p1', { rounds: 5 }).rounds, 5);
+  assert.equal(room.config.rounds, 5);
+  assert.equal(room.game, null, 'nothing is dealt while the room is still a lobby');
+  assert.equal(store.viewFor(room, 'p2').game.totalRounds, 5, 'everyone sees the new length');
 
-  assert.throws(() => store.setRounds(room, 'p2', 3), /Only the host/);
-  assert.throws(() => store.setRounds(room, 'p1', 0), /between 1 and 20/);
-  assert.throws(() => store.setRounds(room, 'p1', MAX_ROUNDS + 1), /between 1 and 20/);
-  assert.throws(() => store.setRounds(room, 'p1', 'many'), /between 1 and 20/);
-  assert.equal(room.totalRounds, 5, 'a rejected value changes nothing');
+  assert.throws(() => store.configure(room, 'p2', { rounds: 3 }), /Only the host/);
+  assert.throws(() => store.configure(room, 'p1', { rounds: 0 }), /between 1 and 20/);
+  assert.throws(() => store.configure(room, 'p1', { rounds: MAX_ROUNDS + 1 }), /between 1 and 20/);
+  assert.throws(() => store.configure(room, 'p1', { rounds: 'many' }), /between 1 and 20/);
+  assert.equal(room.config.rounds, 5, 'a rejected value changes nothing');
 
   store.startGame(room, 'p1');
-  assert.equal(room.match.totalRounds, 5, 'the choice carries into the match');
-  assert.throws(() => store.setRounds(room, 'p1', 10), /already started/);
+  assert.equal(room.game.match.totalRounds, 5, 'the choice carries into the match');
+  assert.throws(() => store.configure(room, 'p1', { rounds: 10 }), /already started/);
 });
 
 test('the match length can also be set as the game is started', () => {
   const { store } = makeStore();
   const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
   store.startGame(room, 'p1', { botDifficulty: 'easy', rounds: 3 });
-  assert.equal(room.totalRounds, 3);
-  assert.equal(room.match.totalRounds, 3);
-  assert.equal(store.viewFor(room, 'p1').totalRounds, 3);
+  assert.equal(room.config.rounds, 3);
+  assert.equal(room.game.match.totalRounds, 3);
+  assert.equal(store.viewFor(room, 'p1').game.totalRounds, 3);
 });
 
 test('an out-of-range length at start time is refused and nothing begins', () => {
@@ -152,8 +152,8 @@ test('an out-of-range length at start time is refused and nothing begins', () =>
   const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
   assert.throws(() => store.startGame(room, 'p1', { rounds: 99 }), /between 1 and 20/);
   assert.equal(room.phase, PHASE.LOBBY);
-  assert.equal(room.round, null);
-  assert.equal(room.totalRounds, DEFAULT_ROUNDS);
+  assert.equal(room.game, null);
+  assert.equal(room.config.rounds, DEFAULT_ROUNDS);
 });
 
 test('starting the game fills the empty seats with bots', () => {
@@ -165,8 +165,8 @@ test('starting the game fills the empty seats with bots', () => {
   assert.equal(room.phase, PHASE.PLAYING);
   assert.equal(room.seats.filter((s) => s.isBot).length, 2);
   assert.ok(room.seats.every((s) => s !== null));
-  assert.equal(room.match.roundNumber, 1);
-  assert.equal(room.round.hands.flat().length, 52);
+  assert.equal(room.game.match.roundNumber, 1);
+  assert.equal(room.game.round.hands.flat().length, 52);
   assert.ok(scheduler.pending() > 0, 'a turn is scheduled');
   assert.throws(() => store.startGame(room, 'p1'), /already started/);
 });
@@ -179,16 +179,16 @@ test('a player view only ever contains that player\'s own cards', () => {
 
   for (const [playerId, seat] of [['p1', 0], ['p2', 1]]) {
     const view = store.viewFor(room, playerId);
-    assert.deepEqual(view.round.hand, room.round.hands[seat]);
-    assert.deepEqual(view.round.counts, [13, 13, 13, 13]);
+    assert.deepEqual(view.game.round.hand, room.game.round.hands[seat]);
+    assert.deepEqual(view.game.round.counts, [13, 13, 13, 13]);
     const text = JSON.stringify(view);
-    const otherCards = room.round.hands
+    const otherCards = room.game.round.hands
       .filter((_, i) => i !== seat)
       .flat()
-      .filter((card) => !room.round.hands[seat].includes(card));
+      .filter((card) => !room.game.round.hands[seat].includes(card));
     const parsed = JSON.parse(text);
-    assert.equal(parsed.round.hand.length, 13);
-    assert.ok(otherCards.every((card) => !parsed.round.hand.includes(card)));
+    assert.equal(parsed.game.round.hand.length, 13);
+    assert.ok(otherCards.every((card) => !parsed.game.round.hand.includes(card)));
   }
 });
 
@@ -196,7 +196,7 @@ test('a spectator view carries no hand at all', () => {
   const { store } = makeStore();
   const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
   store.startGame(room, 'p1');
-  assert.deepEqual(store.viewFor(room, 'nobody').round.hand, []);
+  assert.deepEqual(store.viewFor(room, 'nobody').game.round.hand, []);
   assert.equal(store.viewFor(room, 'nobody').you, null);
 });
 
@@ -207,25 +207,25 @@ test('a human can play and pass through the store', () => {
 
   // Let the bots act until it is the human's turn.
   let guard = 0;
-  while (room.round.turn !== 0 && room.phase === PHASE.PLAYING) {
+  while (room.game.round.turn !== 0 && room.phase === PHASE.PLAYING) {
     assert.ok(++guard < 200, 'never reached the human turn');
     scheduler.step();
   }
 
-  const trick = room.round.trick;
-  const options = legalMoves(room.round.hands[0], trick, room.round.playCount === 0 ? room.round.requiredCard : null);
+  const trick = room.game.round.trick;
+  const options = legalMoves(room.game.round.hands[0], trick, room.game.round.playCount === 0 ? room.game.round.requiredCard : null);
   if (options.length > 0) {
-    const before = room.round.hands[0].length;
-    store.playCards(room, 'p1', options[0].cards);
-    assert.equal(room.round.hands[0].length, before - options[0].size);
-    assert.equal(classify(room.round.trick.cards).key, options[0].key);
+    const before = room.game.round.hands[0].length;
+    store.playerAction(room, 'p1', { type: 'play', cards: options[0].cards });
+    assert.equal(room.game.round.hands[0].length, before - options[0].size);
+    assert.equal(classify(room.game.round.trick.cards).key, options[0].key);
   } else {
-    store.passTurn(room, 'p1');
-    assert.equal(room.round.passed[0], true);
+    store.playerAction(room, 'p1', { type: 'pass' });
+    assert.equal(room.game.round.passed[0], true);
   }
-  assert.notEqual(room.round.turn, 0, 'the turn moved on');
-  assert.throws(() => store.passTurn(room, 'p1'), /not your turn/);
-  assert.throws(() => store.playCards(room, 'stranger', []), /not seated/);
+  assert.notEqual(room.game.round.turn, 0, 'the turn moved on');
+  assert.throws(() => store.playerAction(room, 'p1', { type: 'pass' }), /not your turn/);
+  assert.throws(() => store.playerAction(room, 'stranger', { type: 'play', cards: [] }), /not seated/);
 });
 
 test('an idle human is played for once their turn times out', () => {
@@ -234,13 +234,13 @@ test('an idle human is played for once their turn times out', () => {
   store.startGame(room, 'p1');
 
   let guard = 0;
-  while (room.round.turn !== 0 && room.phase === PHASE.PLAYING) {
+  while (room.game.round.turn !== 0 && room.phase === PHASE.PLAYING) {
     assert.ok(++guard < 200);
     scheduler.step();
   }
   assert.ok(room.turnDeadline > Date.now(), 'a countdown is running for the human');
   scheduler.step(); // the turn timer fires
-  assert.notEqual(room.round.turn, 0, 'the server acted for the idle player');
+  assert.notEqual(room.game.round.turn, 0, 'the server acted for the idle player');
 });
 
 test('a full match runs ten rounds and produces a winner', () => {
@@ -254,29 +254,29 @@ test('a full match runs ten rounds and produces a winner', () => {
   scheduler.drain();
 
   assert.equal(room.phase, PHASE.MATCH_END);
-  assert.equal(room.match.roundScores.length, 10);
-  assert.equal(room.match.complete, true);
+  assert.equal(room.game.match.roundScores.length, 10);
+  assert.equal(room.game.match.complete, true);
 
   const view = store.viewFor(room, 'p1');
-  assert.equal(view.scoreboard.rounds.length, 10);
-  assert.equal(view.result.winners.length >= 1, true);
-  assert.equal(view.result.standings.length, 4);
+  assert.equal(view.game.scoreboard.rounds.length, 10);
+  assert.equal(view.game.result.winners.length >= 1, true);
+  assert.equal(view.game.result.standings.length, 4);
 
   // Each round has exactly one player on zero, and totals match the rows.
   const expected = [0, 0, 0, 0];
-  for (const row of view.scoreboard.rounds) {
+  for (const row of view.game.scoreboard.rounds) {
     assert.equal(row.filter((p) => p === 0).length, 1);
     row.forEach((points, seat) => { expected[seat] += points; });
   }
-  assert.deepEqual(view.scoreboard.totals, expected);
-  const best = Math.min(...view.scoreboard.totals);
-  assert.ok(view.result.winners.every((seat) => view.scoreboard.totals[seat] === best));
+  assert.deepEqual(view.game.scoreboard.totals, expected);
+  const best = Math.min(...view.game.scoreboard.totals);
+  assert.ok(view.game.result.winners.every((seat) => view.game.scoreboard.totals[seat] === best));
 
   // The host can immediately start a fresh match with the same seats.
   store.playAgain(room, 'p1');
   assert.equal(room.phase, PHASE.PLAYING);
-  assert.equal(room.match.roundNumber, 1);
-  assert.deepEqual(store.viewFor(room, 'p1').scoreboard.totals, [0, 0, 0, 0]);
+  assert.equal(room.game.match.roundNumber, 1);
+  assert.deepEqual(store.viewFor(room, 'p1').game.scoreboard.totals, [0, 0, 0, 0]);
 });
 
 test('a three-round match ends after three rounds, not ten', () => {
@@ -288,14 +288,14 @@ test('a three-round match ends after three rounds, not ten', () => {
 
   assert.equal(room.phase, PHASE.MATCH_END);
   const view = store.viewFor(room, 'p1');
-  assert.equal(view.scoreboard.rounds.length, 3);
-  assert.equal(view.totalRounds, 3);
-  assert.equal(view.result.winners.length >= 1, true);
+  assert.equal(view.game.scoreboard.rounds.length, 3);
+  assert.equal(view.game.totalRounds, 3);
+  assert.equal(view.game.result.winners.length >= 1, true);
 
   // A rematch keeps the length the host picked.
   store.playAgain(room, 'p1');
-  assert.equal(room.match.totalRounds, 3);
-  assert.equal(store.viewFor(room, 'p1').scoreboard.rounds.length, 0);
+  assert.equal(room.game.match.totalRounds, 3);
+  assert.equal(store.viewFor(room, 'p1').game.scoreboard.rounds.length, 0);
 });
 
 test('the host can skip the break between rounds', () => {
@@ -309,13 +309,13 @@ test('the host can skip the break between rounds', () => {
     scheduler.step();
   }
   assert.equal(room.phase, PHASE.ROUND_END);
-  assert.equal(room.lastRound.number, 1);
-  assert.equal(room.lastRound.scores[room.lastRound.winner], 0);
+  assert.equal(room.game.lastRound.number, 1);
+  assert.equal(room.game.lastRound.scores[room.game.lastRound.winner], 0);
 
   store.nextRound(room, 'p1');
   assert.equal(room.phase, PHASE.PLAYING);
-  assert.equal(room.match.roundNumber, 2);
-  assert.equal(room.round.turn, room.lastRound.winner, 'the previous winner leads');
+  assert.equal(room.game.match.roundNumber, 2);
+  assert.equal(room.game.round.turn, room.game.lastRound.winner, 'the previous winner leads');
 });
 
 test('leaving mid-match hands the seat to a bot and moves the host on', () => {

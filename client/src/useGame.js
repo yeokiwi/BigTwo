@@ -11,6 +11,7 @@ export function useGame() {
   const socketRef = useRef(null);
   const [connected, setConnected] = useState(false);
   const [room, setRoom] = useState(null);
+  const [catalogue, setCatalogue] = useState([]);
   const [error, setError] = useState(null);
   const [name, setName] = useState(getPlayerName());
 
@@ -24,6 +25,7 @@ export function useGame() {
     socket.on('connect', () => setConnected(true));
     socket.on('disconnect', () => setConnected(false));
     socket.on('room:state', (state) => setRoom(state));
+    socket.on('catalogue', (games) => setCatalogue(games));
     socket.on('errorMsg', (message) => setError(message));
     socket.on('connect_error', () => setError('Cannot reach the game server.'));
 
@@ -47,15 +49,18 @@ export function useGame() {
 
   const actions = useMemo(
     () => ({
-      createRoom: (playerName) => emit('room:create', { name: playerName }),
+      createRoom: (playerName, gameType) => emit('room:create', { name: playerName, gameType }),
       joinRoom: (code, playerName) => emit('room:join', { code, name: playerName }),
       addBot: (difficulty) => emit('room:addBot', { difficulty }),
       removeSeat: (seat) => emit('room:removeSeat', { seat }),
       setDifficulty: (difficulty) => emit('room:difficulty', { difficulty }),
-      setRounds: (rounds) => emit('room:rounds', { rounds }),
-      startGame: (botDifficulty, rounds) => emit('game:start', { botDifficulty, rounds }),
-      playCards: (cards) => emit('game:play', { cards }),
-      passTurn: () => emit('game:pass'),
+      configure: (patch) => emit('room:config', patch),
+      setSeats: (seats) => emit('room:seats', { seats }),
+      startGame: (settings) => emit('game:start', settings),
+      // One channel for every in-game move; the server's rules decide.
+      act: (action) => emit('game:action', action),
+      playCards: (cards) => emit('game:action', { type: 'play', cards }),
+      passTurn: () => emit('game:action', { type: 'pass' }),
       nextRound: () => emit('game:nextRound'),
       playAgain: () => emit('game:playAgain'),
       leaveRoom: () => emit('room:leave').then((ack) => { setRoom(null); return ack; }),
@@ -63,5 +68,14 @@ export function useGame() {
     [emit],
   );
 
-  return { connected, room, error, clearError: () => setError(null), name, rememberName, actions };
+  return {
+    connected,
+    room,
+    catalogue,
+    error,
+    clearError: () => setError(null),
+    name,
+    rememberName,
+    actions,
+  };
 }

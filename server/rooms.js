@@ -1,25 +1,17 @@
-// Room lifecycle: seats, lobby actions, and driving a match to its end.
+// Room lifecycle: seats, lobby actions, and driving a game to its end.
 //
-// This module owns all mutable game state for the process. It knows nothing
-// about sockets: it calls `notify(room)` whenever something changed and the
+// This module owns all mutable state for the process and knows nothing about
+// the games themselves: each game is an adapter in server/games that it calls
+// to start, take actions, and produce a per-player view. It also knows nothing
+// about sockets - it calls `notify(room)` whenever something changed and the
 // socket layer turns that into per-player messages.
 
 import { randomInt } from 'node:crypto';
-import { play, pass, viewRound, requiredCardFor } from '../shared/bigtwo/engine.js';
-import { chooseMove, DIFFICULTIES, DEFAULT_DIFFICULTY } from '../shared/bigtwo/bot.js';
-import { legalMoves } from '../shared/bigtwo/rules.js';
-import {
-  createMatch,
-  beginRound,
-  finishRound,
-  matchTotals,
-  matchResult,
-  normalizeRounds,
-  ROUND_OPTIONS,
-  DEFAULT_ROUNDS,
-  MIN_ROUNDS,
-  MAX_ROUNDS,
-} from '../shared/bigtwo/match.js';
+import { GameError } from './errors.js';
+import { gameModule, gameCatalogue, DEFAULT_GAME, GAME_IDS } from './games/index.js';
+import { DIFFICULTIES, DEFAULT_DIFFICULTY } from '../shared/bigtwo/bot.js';
+
+export { GameError };
 
 export const PHASE = {
   LOBBY: 'lobby',
@@ -28,12 +20,9 @@ export const PHASE = {
   MATCH_END: 'matchEnd',
 };
 
-export const SEAT_COUNT = 4;
-export const TURN_MS = 45_000;          // how long a human has to act
 export const DISCONNECT_GRACE_MS = 5_000; // before a bot covers a dropped player
-export const ROUND_BREAK_MS = 8_000;    // pause on the round summary
-export const BOT_MIN_MS = 600;          // bots "think" for a beat so play is readable
-export const BOT_MAX_MS = 1_400;
+export const BOT_MIN_MS = 700;            // bots "think" for a beat so play is readable
+export const BOT_MAX_MS = 1_600;
 export const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 export const EMPTY_ROOM_TTL_MS = 15 * 60 * 1000;
 
@@ -41,8 +30,6 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no look-alike chara
 const CODE_LENGTH = 4;
 const MAX_NAME = 16;
 const BOT_NAMES = ['Robo Ace', 'Chip', 'Domino', 'Pixel', 'Deuce', 'Nova', 'Bolt', 'Echo'];
-
-export class GameError extends Error {}
 
 const now = () => Date.now();
 
@@ -59,6 +46,7 @@ export class RoomStore {
    * @param {object} options
    * @param {(room) => void} options.notify called after any state change
    * @param {object} [options.timers] injectable setTimeout/clearTimeout for tests
+   * @param {number} [options.botDelay] fixed bot delay, for deterministic tests
    */
   constructor({ notify = () => {}, timers = { setTimeout, clearTimeout }, botDelay = null } = {}) {
     this.rooms = new Map();
@@ -84,20 +72,28 @@ export class RoomStore {
     return room;
   }
 
-  createRoom({ playerId, name }) {
+  /** The rules module for whatever game this room is playing. */
+  gameOf(room) {
+    return gameModule(room.gameType);
+  }
+
+  createRoom({ playerId, name, gameType = DEFAULT_GAME }) {
+    if (!GAME_IDS.includes(gameType)) throw new GameError('That game is not available.');
+    const game = gameModule(gameType);
     const code = this.newCode();
+
     const room = {
       code,
+      gameType,
       createdAt: now(),
       updatedAt: now(),
       hostPlayerId: playerId,
       botDifficulty: DEFAULT_DIFFICULTY,
-      totalRounds: DEFAULT_ROUNDS,
-      seats: new Array(SEAT_COUNT).fill(null),
+      seatCount: game.meta.defaultSeats,
+      config: game.defaultConfig(),
+      seats: new Array(game.meta.defaultSeats).fill(null),
       phase: PHASE.LOBBY,
-      match: createMatch({ rounds: DEFAULT_ROUNDS }),
-      round: null,
-      lastRound: null,
+      game: null,
       turnDeadline: null,
       version: 0,
       events: [],
@@ -149,6 +145,10 @@ export class RoomStore {
     if (room.hostPlayerId !== playerId) throw new GameError('Only the host can do that.');
   }
 
+  requireLobby(room) {
+    if (room.phase !== PHASE.LOBBY) throw new GameError('The game has already started.');
+  }
+
   requireSeat(room, playerId) {
     const seat = this.seatOf(room, playerId);
     if (seat < 0) throw new GameError('You are not seated in this game.');
@@ -179,34 +179,55 @@ export class RoomStore {
     this.touch(room);
   }
 
-  /** How many rounds this match runs. Host only, and only before it starts. */
-  setRounds(room, playerId, rounds) {
+  /** Game-specific host settings (rounds, starting chips, blind speed...). */
+  configure(room, playerId, patch = {}) {
     this.requireHost(room, playerId);
-    if (room.phase !== PHASE.LOBBY) throw new GameError('The game has already started.');
-    const total = normalizeRounds(rounds);
-    if (total === null) {
-      throw new GameError(`Pick between ${MIN_ROUNDS} and ${MAX_ROUNDS} rounds.`);
-    }
-    room.totalRounds = total;
-    room.match = createMatch({ rounds: total });
+    this.requireLobby(room);
+    this.gameOf(room).configure(room, patch);
     this.touch(room);
-    return total;
+    return room.config;
+  }
+
+  /** How many seats the table has. Some games only support one size. */
+  setSeatCount(room, playerId, count) {
+    this.requireHost(room, playerId);
+    this.requireLobby(room);
+    const { minSeats, maxSeats } = this.gameOf(room).meta;
+    const seats = Math.floor(Number(count));
+    if (!Number.isFinite(seats) || seats < minSeats || seats > maxSeats) {
+      throw new GameError(`This game seats ${minSeats} to ${maxSeats} players.`);
+    }
+    const occupied = room.seats.reduce((last, seat, i) => (seat ? i : last), -1);
+    if (seats <= occupied) {
+      throw new GameError('Remove a player from the seats you want to drop first.');
+    }
+
+    const next = new Array(seats).fill(null);
+    for (let i = 0; i < Math.min(seats, room.seats.length); i++) next[i] = room.seats[i];
+    room.seats = next;
+    room.seatCount = seats;
+    this.touch(room);
+    return seats;
   }
 
   addBot(room, playerId, difficulty = null) {
     this.requireHost(room, playerId);
-    if (room.phase !== PHASE.LOBBY) throw new GameError('The game has already started.');
+    this.requireLobby(room);
     const seat = room.seats.findIndex((s) => s === null);
     if (seat < 0) throw new GameError('Every seat is taken.');
-    room.seats[seat] = {
+    room.seats[seat] = this.makeBot(room, seat, difficulty);
+    this.touch(room);
+    return seat;
+  }
+
+  makeBot(room, seat, difficulty = null) {
+    return {
       playerId: `bot:${room.code}:${seat}`,
       name: this.freeBotName(room),
       isBot: true,
       difficulty: DIFFICULTIES.includes(difficulty) ? difficulty : room.botDifficulty,
       connected: true,
     };
-    this.touch(room);
-    return seat;
   }
 
   freeBotName(room) {
@@ -216,7 +237,7 @@ export class RoomStore {
 
   removeSeat(room, playerId, seatIndex) {
     this.requireHost(room, playerId);
-    if (room.phase !== PHASE.LOBBY) throw new GameError('The game has already started.');
+    this.requireLobby(room);
     const seat = room.seats[seatIndex];
     if (!seat) throw new GameError('That seat is already empty.');
     if (seat.playerId === room.hostPlayerId) throw new GameError('The host cannot leave their own seat.');
@@ -224,124 +245,101 @@ export class RoomStore {
     this.touch(room);
   }
 
-  /** Start the match, filling any empty seats with computer players. */
-  startGame(room, playerId, { botDifficulty = null, rounds = null } = {}) {
+  /** Start the game, filling any empty seats with computer players. */
+  startGame(room, playerId, { botDifficulty = null, seats = null, ...config } = {}) {
     this.requireHost(room, playerId);
-    if (room.phase !== PHASE.LOBBY) throw new GameError('The game has already started.');
+    this.requireLobby(room);
     if (DIFFICULTIES.includes(botDifficulty)) room.botDifficulty = botDifficulty;
-    if (rounds !== null && rounds !== undefined) this.setRounds(room, playerId, rounds);
+    if (seats !== null && seats !== undefined) this.setSeatCount(room, playerId, seats);
+    // Validate settings before anything is dealt: a bad value must not leave
+    // the room half-started.
+    this.gameOf(room).configure(room, config);
 
-    for (let i = 0; i < SEAT_COUNT; i++) {
-      if (!room.seats[i]) {
-        room.seats[i] = {
-          playerId: `bot:${room.code}:${i}`,
-          name: this.freeBotName(room),
-          isBot: true,
-          difficulty: room.botDifficulty,
-          connected: true,
-        };
-      }
+    for (let i = 0; i < room.seatCount; i++) {
+      if (!room.seats[i]) room.seats[i] = this.makeBot(room, i);
     }
 
-    room.match = createMatch({ rounds: room.totalRounds });
-    room.lastRound = null;
     room.events = [];
-    this.openRound(room);
+    this.openRound(room, (game) => game.begin(room));
   }
 
-  openRound(room) {
-    const seed = randomInt(2 ** 31 - 1);
-    const begun = beginRound(room.match, seed);
-    room.match = begun.match;
-    room.round = begun.round;
+  /** Deal the next round or hand, whichever this game calls it. */
+  openRound(room, starter = (game) => game.nextRound(room)) {
+    const game = this.gameOf(room);
+    const events = starter(game) || [];
     room.phase = PHASE.PLAYING;
-    this.pushEvent(room, { type: 'roundStart', round: room.match.roundNumber });
+    for (const event of events) this.pushEvent(room, event);
+
+    // A game can finish the moment it starts (everyone all-in on the blinds).
+    if (events.some((event) => event.type === 'matchEnd')) {
+      this.endMatch(room);
+      return;
+    }
+    if (game.turnSeat(room) === null) {
+      this.closeRound(room);
+      return;
+    }
     this.touch(room);
     this.scheduleTurn(room);
   }
 
   // ------------------------------------------------------------- game actions
 
-  playCards(room, playerId, cards) {
+  /** Take an action on behalf of a seated player. */
+  playerAction(room, playerId, action) {
     const seat = this.requireSeat(room, playerId);
-    this.applyAction(room, seat, { action: 'play', cards });
+    this.applyAction(room, seat, action);
   }
 
-  passTurn(room, playerId) {
-    const seat = this.requireSeat(room, playerId);
-    this.applyAction(room, seat, { action: 'pass' });
-  }
-
-  applyAction(room, seat, move) {
-    if (room.phase !== PHASE.PLAYING || !room.round) throw new GameError('No round is in progress.');
-    if (room.round.turn !== seat) throw new GameError('It is not your turn.');
-
-    const result = move.action === 'pass'
-      ? pass(room.round, seat)
-      : play(room.round, seat, (move.cards || []).map(Number));
-
-    room.round = result.state;
+  applyAction(room, seat, action) {
+    if (room.phase !== PHASE.PLAYING || !room.game) throw new GameError('No round is in progress.');
+    const result = this.gameOf(room).act(room, seat, action);
     for (const event of result.events) this.pushEvent(room, event);
 
-    const ended = result.events.find((e) => e.type === 'roundEnd');
-    if (ended) {
-      this.closeRound(room);
-    } else {
+    if (result.ended === 'match') this.endMatch(room);
+    else if (result.ended === 'round') this.closeRound(room);
+    else {
       this.touch(room);
       this.scheduleTurn(room);
     }
   }
 
+  endMatch(room) {
+    this.clearTimer(room);
+    room.phase = PHASE.MATCH_END;
+    room.turnDeadline = null;
+    this.touch(room);
+  }
+
   closeRound(room) {
     this.clearTimer(room);
-    const { match, scores, cardsLeft } = finishRound(room.match, room.round);
-    room.match = match;
-    room.lastRound = {
-      number: match.roundScores.length,
-      winner: room.round.winner,
-      winnerName: room.seats[room.round.winner]?.name ?? null,
-      scores,
-      cardsLeft,
-    };
-    room.turnDeadline = null;
-
-    if (match.complete) {
-      room.phase = PHASE.MATCH_END;
-      const result = matchResult(match);
-      this.pushEvent(room, {
-        type: 'matchEnd',
-        winners: result.winners,
-        winnerNames: result.winners.map((s) => room.seats[s]?.name ?? `Seat ${s + 1}`),
-      });
-      this.touch(room);
-      return;
-    }
-
     room.phase = PHASE.ROUND_END;
+    room.turnDeadline = null;
     this.touch(room);
-    // Give everyone a moment with the summary, then deal the next round.
-    this.setTimer(room, ROUND_BREAK_MS, () => {
+
+    const game = this.gameOf(room);
+    const pause = game.breakMsFor ? game.breakMsFor(room) : game.meta.breakMs;
+    // Give everyone a moment with the summary, then deal again.
+    this.setTimer(room, pause, () => {
       if (room.phase === PHASE.ROUND_END) this.openRound(room);
     });
   }
 
-  /** Host shortcut past the round summary. */
+  /** Host shortcut past the summary between rounds. */
   nextRound(room, playerId) {
     this.requireHost(room, playerId);
-    if (room.phase !== PHASE.ROUND_END) throw new GameError('There is no round waiting to start.');
+    if (room.phase !== PHASE.ROUND_END) throw new GameError('There is nothing waiting to start.');
     this.clearTimer(room);
     this.openRound(room);
   }
 
-  /** Host restarts a finished match with the same players. */
+  /** Host restarts a finished game with the same players. */
   playAgain(room, playerId) {
     this.requireHost(room, playerId);
-    if (room.phase !== PHASE.MATCH_END) throw new GameError('The match is still running.');
+    if (room.phase !== PHASE.MATCH_END) throw new GameError('The game is still running.');
     this.clearTimer(room);
-    room.match = createMatch({ rounds: room.totalRounds });
-    room.lastRound = null;
     room.events = [];
-    this.openRound(room);
+    this.openRound(room, (game) => game.reset(room));
   }
 
   // ----------------------------------------------------------------- turn loop
@@ -374,9 +372,10 @@ export class RoomStore {
    */
   scheduleTurn(room) {
     this.clearTimer(room);
-    if (room.phase !== PHASE.PLAYING || !room.round || room.round.finished) return;
+    if (room.phase !== PHASE.PLAYING || !room.game) return;
 
-    const seat = room.round.turn;
+    const seat = this.gameOf(room).turnSeat(room);
+    if (seat === null || seat === undefined) return;
     const occupant = room.seats[seat];
     if (!occupant) return;
 
@@ -393,8 +392,9 @@ export class RoomStore {
       return;
     }
 
-    room.turnDeadline = now() + TURN_MS;
-    this.setTimer(room, TURN_MS, () => {
+    const turnMs = this.gameOf(room).meta.turnMs;
+    room.turnDeadline = now() + turnMs;
+    this.setTimer(room, turnMs, () => {
       this.pushEvent(room, { type: 'timeout', seat });
       this.autoMove(room, seat, 'easy');
     });
@@ -402,21 +402,14 @@ export class RoomStore {
 
   /** Play on behalf of a seat (bot, dropped player, or a timed-out human). */
   autoMove(room, seat, difficulty) {
-    if (room.phase !== PHASE.PLAYING || !room.round || room.round.turn !== seat) return;
-    const move = chooseMove(room.round, seat, difficulty || DEFAULT_DIFFICULTY);
+    const game = this.gameOf(room);
+    if (room.phase !== PHASE.PLAYING || game.turnSeat(room) !== seat) return;
     try {
-      this.applyAction(room, seat, move);
+      this.applyAction(room, seat, game.autoAction(room, seat, difficulty || DEFAULT_DIFFICULTY));
     } catch (err) {
-      // Should not happen, but never leave the table frozen: fall back to the
-      // first legal move, or a pass.
+      // Should not happen, but never leave the table frozen.
       console.error(`[room ${room.code}] auto move failed:`, err);
-      const fallback = legalMoves(
-        room.round.hands[seat],
-        room.round.trick,
-        requiredCardFor(room.round, seat),
-      );
-      if (fallback.length > 0) this.applyAction(room, seat, { action: 'play', cards: fallback[0].cards });
-      else if (room.round.trick) this.applyAction(room, seat, { action: 'pass' });
+      this.touch(room);
     }
   }
 
@@ -427,12 +420,12 @@ export class RoomStore {
     if (seat < 0) return;
     room.seats[seat].connected = connected;
     this.touch(room);
-    if (room.phase === PHASE.PLAYING && room.round && room.round.turn === seat) {
+    if (room.phase === PHASE.PLAYING && this.gameOf(room).turnSeat(room) === seat) {
       this.scheduleTurn(room);
     }
   }
 
-  /** Leave for good. In the lobby the seat frees up; mid-match a bot takes over. */
+  /** Leave for good. In the lobby the seat frees up; mid-game a bot takes over. */
   leaveRoom(room, playerId) {
     const seat = this.seatOf(room, playerId);
     if (seat < 0) return;
@@ -462,27 +455,34 @@ export class RoomStore {
     }
 
     this.touch(room);
-    if (room.phase === PHASE.PLAYING && room.round && room.round.turn === seat) {
+    if (room.phase === PHASE.PLAYING && this.gameOf(room).turnSeat(room) === seat) {
       this.scheduleTurn(room);
     }
   }
 
   /**
-   * The state a single player is allowed to see. Only their own hand is ever
-   * included; everyone else is reduced to a card count.
+   * The state a single player is allowed to see. The game adapter decides what
+   * goes in `game`, and every adapter redacts the other players' cards.
    */
   viewFor(room, playerId) {
+    const game = this.gameOf(room);
     const seat = this.seatOf(room, playerId);
-    const round = room.round ? viewRound(room.round, seat >= 0 ? seat : null) : null;
-    const complete = room.match.complete;
+    const mySeat = seat >= 0 ? seat : null;
 
     return {
       code: room.code,
+      gameType: room.gameType,
+      gameName: game.meta.name,
+      roundNoun: game.meta.roundNoun,
       phase: room.phase,
       version: room.version,
       isHost: room.hostPlayerId === playerId,
-      you: seat >= 0 ? { seat, name: room.seats[seat].name } : null,
+      you: mySeat === null ? null : { seat: mySeat, name: room.seats[mySeat].name },
       botDifficulty: room.botDifficulty,
+      seatCount: room.seatCount,
+      seatRange: { min: game.meta.minSeats, max: game.meta.maxSeats },
+      config: { ...room.config },
+      options: game.configOptions(),
       seats: room.seats.map((s, i) =>
         s
           ? {
@@ -496,20 +496,12 @@ export class RoomStore {
             }
           : { seat: i, empty: true },
       ),
-      round,
-      roundNumber: room.match.roundNumber,
-      totalRounds: room.match.totalRounds,
-      roundOptions: ROUND_OPTIONS,
-      scoreboard: {
-        rounds: room.match.roundScores,
-        totals: matchTotals(room.match),
-        winners: room.match.roundWinners,
-      },
-      lastRound: room.lastRound,
-      result: complete ? matchResult(room.match) : null,
       turnDeadline: room.turnDeadline,
-      turnMs: TURN_MS,
+      turnMs: game.meta.turnMs,
       events: room.events,
+      // Adapters fall back to the configured settings before a game starts, so
+      // the lobby and the table read the same shape.
+      game: game.view(room, mySeat),
     };
   }
 
@@ -526,3 +518,5 @@ export class RoomStore {
     }
   }
 }
+
+export { gameCatalogue };

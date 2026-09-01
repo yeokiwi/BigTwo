@@ -2,17 +2,26 @@ import { useEffect, useRef, useState } from 'react';
 import { useGame } from './useGame.js';
 import { Home } from './components/Home.jsx';
 import { Lobby } from './components/Lobby.jsx';
-import { GameTable } from './components/GameTable.jsx';
+import { BigTwoTable } from './components/BigTwoTable.jsx';
 import { RoundEnd } from './components/RoundEnd.jsx';
 import { MatchEnd } from './components/MatchEnd.jsx';
+import { PokerTable } from './components/PokerTable.jsx';
+import { PokerHandEnd } from './components/PokerHandEnd.jsx';
+import { PokerEnd } from './components/PokerEnd.jsx';
 
 const codeFromHash = () => {
   const match = window.location.hash.match(/^#\/r\/([A-Za-z0-9]{1,8})/);
   return match ? match[1].toUpperCase() : '';
 };
 
+/** Each game brings its own table and its own end-of-round screens. */
+const TABLES = {
+  bigtwo: { Table: BigTwoTable, RoundOver: RoundEnd, GameOver: MatchEnd },
+  holdem: { Table: PokerTable, RoundOver: PokerHandEnd, GameOver: PokerEnd },
+};
+
 export default function App() {
-  const { connected, room, error, clearError, name, rememberName, actions } = useGame();
+  const { connected, room, catalogue, error, clearError, name, rememberName, actions } = useGame();
   const [hashCode, setHashCode] = useState(codeFromHash);
   const autoJoined = useRef(false);
 
@@ -53,6 +62,8 @@ export default function App() {
     return () => clearTimeout(id);
   }, [error, clearError]);
 
+  const game = room ? TABLES[room.gameType] : null;
+
   return (
     <div className="app">
       {!connected && room && <div className="banner">Reconnecting…</div>}
@@ -64,17 +75,18 @@ export default function App() {
           actions={actions}
           name={name}
           rememberName={rememberName}
+          catalogue={catalogue}
           initialCode={hashCode}
         />
       )}
 
       {room && room.phase === 'lobby' && <Lobby room={room} actions={actions} />}
 
-      {room && room.phase !== 'lobby' && (
+      {room && room.phase !== 'lobby' && game && (
         <>
-          <GameTable room={room} actions={actions} />
-          {room.phase === 'roundEnd' && <RoundEnd room={room} actions={actions} />}
-          {room.phase === 'matchEnd' && <MatchEnd room={room} actions={actions} />}
+          <game.Table room={room} actions={actions} />
+          {room.phase === 'roundEnd' && <game.RoundOver room={room} actions={actions} />}
+          {room.phase === 'matchEnd' && <game.GameOver room={room} actions={actions} />}
         </>
       )}
     </div>

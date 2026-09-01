@@ -1,27 +1,34 @@
-import { rankOf, suitOf, RANKS, SUITS, SUIT_SYMBOLS } from '@shared/bigtwo/cards.js';
+// Card rendering is shared by both games, so it takes a plain
+// `{ rank, suit }` face rather than either game's card encoding.
 
-/** A single playing card. `onToggle` makes it selectable. */
-export function Card({ card, selected = false, disabled = false, onToggle = null, small = false }) {
-  const rank = RANKS[rankOf(card)];
-  const suit = suitOf(card);
+const SUIT_NAMES = ['diamonds', 'clubs', 'hearts', 'spades'];
+const SUIT_SYMBOLS = ['♦', '♣', '♥', '♠'];
+
+export function Card({ face, selected = false, disabled = false, onToggle = null, small = false, dim = false }) {
   const classes = [
     'card',
-    SUITS[suit],
+    SUIT_NAMES[face.suit],
     selected ? 'selected' : '',
     disabled ? 'disabled' : '',
     small ? 'small' : '',
+    dim ? 'dim' : '',
     onToggle ? 'clickable' : '',
   ]
     .filter(Boolean)
     .join(' ');
 
-  const label = `${rank} of ${SUITS[suit]}`;
+  const label = `${face.rank} of ${SUIT_NAMES[face.suit]}`;
+  const content = (
+    <>
+      <span className="corner">{face.rank}</span>
+      <span className="pip">{SUIT_SYMBOLS[face.suit]}</span>
+    </>
+  );
 
   if (!onToggle) {
     return (
       <div className={classes} aria-label={label} role="img">
-        <span className="corner">{rank}</span>
-        <span className="pip">{SUIT_SYMBOLS[suit]}</span>
+        {content}
       </div>
     );
   }
@@ -33,17 +40,16 @@ export function Card({ card, selected = false, disabled = false, onToggle = null
       aria-label={label}
       aria-pressed={selected}
       disabled={disabled}
-      onClick={() => onToggle(card)}
+      onClick={onToggle}
     >
-      <span className="corner">{rank}</span>
-      <span className="pip">{SUIT_SYMBOLS[suit]}</span>
+      {content}
     </button>
   );
 }
 
-/** Face-down cards, used for opponents' hands. */
-export function CardBacks({ count, small = true }) {
-  const shown = Math.min(count, 13);
+/** Face-down cards, used for hands you are not allowed to see. */
+export function CardBacks({ count, small = true, max = 13 }) {
+  const shown = Math.min(count, max);
   return (
     <div className="card-backs">
       {Array.from({ length: shown }, (_, i) => (

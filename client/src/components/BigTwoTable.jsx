@@ -4,7 +4,7 @@ import { Scoreboard } from './Scoreboard.jsx';
 import { classify, describe } from '@shared/bigtwo/combos.js';
 import { validatePlay, legalMoves } from '@shared/bigtwo/rules.js';
 import { chooseMove } from '@shared/bigtwo/bot.js';
-import { cardLabel } from '@shared/bigtwo/cards.js';
+import { cardLabel, cardFace } from '@shared/bigtwo/cards.js';
 
 /**
  * Rebuild just enough round state for the shared bot to advise on this hand.
@@ -65,8 +65,9 @@ function SeatPanel({ seat, round, position, lastPlay }) {
   );
 }
 
-export function GameTable({ room, actions }) {
-  const round = room.round;
+export function BigTwoTable({ room, actions }) {
+  const bigtwo = room.game;
+  const round = bigtwo.round;
   const mySeat = room.you?.seat ?? null;
   const [selected, setSelected] = useState([]);
   const [notice, setNotice] = useState(null);
@@ -158,7 +159,7 @@ export function GameTable({ room, actions }) {
               <>
                 <div className="trick-cards">
                   {round.trick.cards.map((card) => (
-                    <Card key={card} card={card} />
+                    <Card key={card} face={cardFace(card)} />
                   ))}
                 </div>
                 <p className="trick-label">
@@ -199,9 +200,9 @@ export function GameTable({ room, actions }) {
           {round.hand.map((card) => (
             <Card
               key={card}
-              card={card}
+              face={cardFace(card)}
               selected={selected.includes(card)}
-              onToggle={toggle}
+              onToggle={() => toggle(card)}
               disabled={!isMyTurn}
             />
           ))}

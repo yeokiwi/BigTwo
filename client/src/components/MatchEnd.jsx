@@ -4,7 +4,7 @@ import { Scoreboard } from './Scoreboard.jsx';
 const PLACE_LABEL = ['', '1st', '2nd', '3rd', '4th'];
 
 export function MatchEnd({ room, actions }) {
-  const result = room.result;
+  const result = room.game.result;
   if (!result) return null;
   const winnerNames = result.winners.map((seat) => room.seats[seat]?.name).join(' & ');
   const youWon = room.you && result.winners.includes(room.you.seat);
@@ -16,7 +16,7 @@ export function MatchEnd({ room, actions }) {
         <>
           {room.isHost && (
             <button className="primary" onClick={() => actions.playAgain()}>
-              Play another {room.totalRounds} round{room.totalRounds === 1 ? '' : 's'}
+              Play another {room.game.totalRounds} round{room.game.totalRounds === 1 ? '' : 's'}
             </button>
           )}
           <button className="secondary" onClick={() => actions.leaveRoom()}>

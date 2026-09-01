@@ -1,6 +1,7 @@
 /** Round-by-round penalty points with running totals. Lowest total wins. */
 export function Scoreboard({ room, compact = false }) {
-  const { scoreboard, seats, totalRounds } = room;
+  const { scoreboard, totalRounds, roundNumber } = room.game;
+  const { seats } = room;
   const rounds = scoreboard.rounds;
   const best = Math.min(...scoreboard.totals);
 
@@ -49,7 +50,7 @@ export function Scoreboard({ room, compact = false }) {
         </tfoot>
       </table>
       <p className="muted small">
-        Round {Math.min(room.roundNumber, totalRounds)} of {totalRounds} · lowest total wins
+        Round {Math.min(roundNumber, totalRounds)} of {totalRounds} · lowest total wins
       </p>
     </div>
   );

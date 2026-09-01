@@ -66,8 +66,10 @@ try {
 
   // --- host creates a room -------------------------------------------------
   await host.goto(BASE);
+  await host.waitForSelector('.game-option');
   await host.getByPlaceholder('e.g. Alex').fill('Alice');
-  await host.getByRole('button', { name: 'Create a game' }).click();
+  await host.getByRole('button', { name: /Big Two/ }).first().click();
+  await host.getByRole('button', { name: /^Create a Big Two game$/ }).click();
   await host.waitForSelector('.room-code');
   const code = (await host.textContent('.room-code')).trim();
   check(`host created room (${code})`, /^[A-Z0-9]{4}$/.test(code));
@@ -85,6 +87,7 @@ try {
   // --- the host picks how many rounds the match runs -----------------------
   const roundsSelect = host.locator('.host-controls select').first();
   check('the length defaults to ten rounds', (await roundsSelect.inputValue()) === '10');
+  check('Big Two has no seat picker', (await host.locator('.host-controls select').count()) === 2);
   await roundsSelect.selectOption('5');
   await guest.waitForFunction(() => /5 rounds/.test(document.body.textContent), null, { timeout: 5000 });
   check('the guest sees the length the host chose', /5 rounds/.test(await guest.textContent('body')));
