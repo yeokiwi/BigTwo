@@ -1,10 +1,29 @@
-// A match is 10 rounds. This module owns only the round-to-round bookkeeping;
-// the per-round card play lives in engine.js.
+// A match is a fixed number of rounds - ten by default, but the host picks the
+// length before the game starts. This module owns only the round-to-round
+// bookkeeping; the per-round card play lives in engine.js.
 
 import { startRound, SEAT_COUNT } from './engine.js';
-import { roundScores, totals, matchStandings, TOTAL_ROUNDS } from './scoring.js';
+import { roundScores, totals, matchStandings } from './scoring.js';
 
-export function createMatch({ rounds = TOTAL_ROUNDS, seats = SEAT_COUNT } = {}) {
+export const DEFAULT_ROUNDS = 10;
+export const MIN_ROUNDS = 1;
+export const MAX_ROUNDS = 20;
+
+/** The lengths offered in the lobby. Any value in range is still accepted. */
+export const ROUND_OPTIONS = [3, 5, 10, 15, 20];
+
+/**
+ * Coerce a requested match length into a whole number of rounds inside the
+ * supported range, or null when it is not a usable number at all.
+ */
+export function normalizeRounds(value) {
+  const rounds = Math.floor(Number(value));
+  if (!Number.isFinite(rounds)) return null;
+  if (rounds < MIN_ROUNDS || rounds > MAX_ROUNDS) return null;
+  return rounds;
+}
+
+export function createMatch({ rounds = DEFAULT_ROUNDS, seats = SEAT_COUNT } = {}) {
   return {
     seats,
     totalRounds: rounds,
@@ -46,4 +65,3 @@ export function matchResult(match) {
   return matchStandings(match.roundScores, match.seats);
 }
 
-export { TOTAL_ROUNDS };

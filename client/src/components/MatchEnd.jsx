@@ -16,7 +16,7 @@ export function MatchEnd({ room, actions }) {
         <>
           {room.isHost && (
             <button className="primary" onClick={() => actions.playAgain()}>
-              Play another 10 rounds
+              Play another {room.totalRounds} round{room.totalRounds === 1 ? '' : 's'}
             </button>
           )}
           <button className="secondary" onClick={() => actions.leaveRoom()}>

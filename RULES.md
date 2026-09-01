@@ -79,9 +79,11 @@ the cards still in their hand:
 So 4 cards left is 4 points, 10 cards left is 20, and a whole untouched hand of
 13 is 39.
 
-A match is **10 rounds**. The lowest total wins. If two players finish level,
-the one who won more rounds places higher; players level on both share the
-place.
+A match is **10 rounds** by default. The host chooses the length in the lobby —
+anything from 1 to 20 rounds — before the game starts.
+
+The lowest total wins. If two players finish level, the one who won more rounds
+places higher; players level on both share the place.
 
 ## Timing
 

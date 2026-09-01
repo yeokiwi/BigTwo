@@ -4,8 +4,6 @@
 // cards left in their hand, doubled when 10-12 cards remain and tripled when
 // all 13 remain. Lowest total after the final round wins.
 
-export const TOTAL_ROUNDS = 10;
-
 export function multiplierFor(cardsLeft) {
   if (cardsLeft >= 13) return 3;
   if (cardsLeft >= 10) return 2;

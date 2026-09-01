@@ -14,7 +14,11 @@ import {
   finishRound,
   matchTotals,
   matchResult,
-  TOTAL_ROUNDS,
+  normalizeRounds,
+  ROUND_OPTIONS,
+  DEFAULT_ROUNDS,
+  MIN_ROUNDS,
+  MAX_ROUNDS,
 } from '../shared/bigtwo/match.js';
 
 export const PHASE = {
@@ -88,9 +92,10 @@ export class RoomStore {
       updatedAt: now(),
       hostPlayerId: playerId,
       botDifficulty: DEFAULT_DIFFICULTY,
+      totalRounds: DEFAULT_ROUNDS,
       seats: new Array(SEAT_COUNT).fill(null),
       phase: PHASE.LOBBY,
-      match: createMatch(),
+      match: createMatch({ rounds: DEFAULT_ROUNDS }),
       round: null,
       lastRound: null,
       turnDeadline: null,
@@ -174,6 +179,20 @@ export class RoomStore {
     this.touch(room);
   }
 
+  /** How many rounds this match runs. Host only, and only before it starts. */
+  setRounds(room, playerId, rounds) {
+    this.requireHost(room, playerId);
+    if (room.phase !== PHASE.LOBBY) throw new GameError('The game has already started.');
+    const total = normalizeRounds(rounds);
+    if (total === null) {
+      throw new GameError(`Pick between ${MIN_ROUNDS} and ${MAX_ROUNDS} rounds.`);
+    }
+    room.totalRounds = total;
+    room.match = createMatch({ rounds: total });
+    this.touch(room);
+    return total;
+  }
+
   addBot(room, playerId, difficulty = null) {
     this.requireHost(room, playerId);
     if (room.phase !== PHASE.LOBBY) throw new GameError('The game has already started.');
@@ -206,10 +225,11 @@ export class RoomStore {
   }
 
   /** Start the match, filling any empty seats with computer players. */
-  startGame(room, playerId, { botDifficulty = null } = {}) {
+  startGame(room, playerId, { botDifficulty = null, rounds = null } = {}) {
     this.requireHost(room, playerId);
     if (room.phase !== PHASE.LOBBY) throw new GameError('The game has already started.');
     if (DIFFICULTIES.includes(botDifficulty)) room.botDifficulty = botDifficulty;
+    if (rounds !== null && rounds !== undefined) this.setRounds(room, playerId, rounds);
 
     for (let i = 0; i < SEAT_COUNT; i++) {
       if (!room.seats[i]) {
@@ -223,7 +243,7 @@ export class RoomStore {
       }
     }
 
-    room.match = createMatch();
+    room.match = createMatch({ rounds: room.totalRounds });
     room.lastRound = null;
     room.events = [];
     this.openRound(room);
@@ -318,7 +338,7 @@ export class RoomStore {
     this.requireHost(room, playerId);
     if (room.phase !== PHASE.MATCH_END) throw new GameError('The match is still running.');
     this.clearTimer(room);
-    room.match = createMatch();
+    room.match = createMatch({ rounds: room.totalRounds });
     room.lastRound = null;
     room.events = [];
     this.openRound(room);
@@ -478,7 +498,8 @@ export class RoomStore {
       ),
       round,
       roundNumber: room.match.roundNumber,
-      totalRounds: TOTAL_ROUNDS,
+      totalRounds: room.match.totalRounds,
+      roundOptions: ROUND_OPTIONS,
       scoreboard: {
         rounds: room.match.roundScores,
         totals: matchTotals(room.match),

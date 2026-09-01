@@ -7,6 +7,10 @@ export function Lobby({ room, actions }) {
   const joinUrl = `${window.location.origin}/#/r/${room.code}`;
   const humans = room.seats.filter((s) => !s.empty && !s.isBot).length;
   const emptySeats = room.seats.filter((s) => s.empty).length;
+  // Keep a custom length (set from an older session) visible in the dropdown.
+  const roundChoices = room.roundOptions.includes(room.totalRounds)
+    ? room.roundOptions
+    : [...room.roundOptions, room.totalRounds].sort((a, b) => a - b);
 
   const copyLink = async () => {
     try {
@@ -66,6 +70,21 @@ export function Lobby({ room, actions }) {
       {room.isHost ? (
         <div className="panel host-controls">
           <label className="field row">
+            <span>Rounds</span>
+            <select
+              value={room.totalRounds}
+              onChange={(e) => actions.setRounds(Number(e.target.value))}
+            >
+              {roundChoices.map((rounds) => (
+                <option key={rounds} value={rounds}>
+                  {rounds} round{rounds === 1 ? '' : 's'}
+                  {rounds === 10 ? ' (default)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="field row">
             <span>Bot difficulty</span>
             <select
               value={room.botDifficulty}
@@ -80,18 +99,28 @@ export function Lobby({ room, actions }) {
             <button className="secondary" disabled={emptySeats === 0} onClick={() => actions.addBot()}>
               Add a bot
             </button>
-            <button className="primary big" onClick={() => actions.startGame(room.botDifficulty)}>
+            <button
+              className="primary big"
+              onClick={() => actions.startGame(room.botDifficulty, room.totalRounds)}
+            >
               {emptySeats > 0
                 ? `Start with ${emptySeats} bot${emptySeats === 1 ? '' : 's'}`
                 : 'Start game'}
             </button>
           </div>
           <p className="muted small">
-            Ten rounds. Any seat still empty when you start is filled by a computer player.
+            {room.totalRounds} round{room.totalRounds === 1 ? '' : 's'}, lowest total wins. Any
+            seat still empty when you start is filled by a computer player.
           </p>
         </div>
       ) : (
-        <p className="waiting">Waiting for the host to start the game…</p>
+        <p className="waiting">
+          Waiting for the host to start the game…
+          <br />
+          <span className="muted small">
+            {room.totalRounds} round{room.totalRounds === 1 ? '' : 's'} · lowest total wins
+          </span>
+        </p>
       )}
 
       <button className="link" onClick={() => actions.leaveRoom()}>Leave game</button>

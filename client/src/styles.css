@@ -74,6 +74,8 @@ input:focus-visible, select:focus-visible, button:focus-visible {
 .field > span { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
 .field.row { display: flex; align-items: center; gap: 12px; }
 .field.row > span { margin: 0; white-space: nowrap; }
+/* Line the host's dropdowns up with each other despite the different labels. */
+.host-controls .field.row > span { flex: 0 0 auto; min-width: 96px; }
 
 .panel {
   background: var(--panel);

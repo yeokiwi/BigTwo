@@ -2,13 +2,14 @@
 
 A real-time, multiplayer [Big Two](RULES.md) card game for the browser. Open a
 room, share the code, and fill any empty seats with computer players. Ten rounds
-decide the winner.
+decide the winner — or however many the host picks.
 
 - **Multiplayer** — up to four humans in a room over websockets.
 - **Computer players** — two difficulties, and the host can start a game at any
   time with bots taking the empty chairs.
 - **Room codes and links** — a four-character code plus a shareable URL.
-- **Ten-round matches** — classic penalty scoring, lowest total wins.
+- **Match length is the host's call** — ten rounds by default, anything from 1 to 20.
+- **Classic penalty scoring** — lowest total at the end wins.
 - **Survives a refresh** — a returning player reclaims their seat; while they are
   away a bot covers their turns so the table never stalls.
 - **One process** — the Node server serves the built client, so it deploys to
@@ -89,7 +90,7 @@ Hint button — it runs the actual bot over your hand.
 ## Tests
 
 ```bash
-npm test         # 58 unit and integration tests (rules, engine, scoring, rooms)
+npm test         # 66 unit and integration tests (rules, engine, scoring, rooms)
 npm run simulate # 200 bot-only matches: no illegal moves, no stalls, no lost cards
 npm run smoke    # Playwright: two browsers create, join, start and play a game
 ```

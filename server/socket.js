@@ -104,8 +104,12 @@ export function attachSockets(io) {
       store.setDifficulty(currentRoom(), playerId, difficulty);
     }));
 
-    socket.on('game:start', handle(({ botDifficulty }) => {
-      store.startGame(currentRoom(), playerId, { botDifficulty });
+    socket.on('room:rounds', handle(({ rounds }) => {
+      store.setRounds(currentRoom(), playerId, rounds);
+    }));
+
+    socket.on('game:start', handle(({ botDifficulty, rounds }) => {
+      store.startGame(currentRoom(), playerId, { botDifficulty, rounds });
     }));
 
     socket.on('game:play', handle(({ cards }) => {

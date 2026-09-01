@@ -3,7 +3,13 @@
 
 import { play, pass, SEAT_COUNT } from '../shared/bigtwo/engine.js';
 import { chooseMove } from '../shared/bigtwo/bot.js';
-import { createMatch, beginRound, finishRound, matchResult } from '../shared/bigtwo/match.js';
+import {
+  createMatch,
+  beginRound,
+  finishRound,
+  matchResult,
+  DEFAULT_ROUNDS,
+} from '../shared/bigtwo/match.js';
 import { validatePlay } from '../shared/bigtwo/rules.js';
 import { requiredCardFor } from '../shared/bigtwo/engine.js';
 
@@ -50,12 +56,14 @@ for (let m = 0; m < MATCHES; m++) {
     worstTurns = Math.max(worstTurns, finished.history.length);
     match = finishRound(begun.match, finished).match;
   }
-  if (match.roundScores.length !== 10) throw new Error('match did not run 10 rounds');
+  if (match.roundScores.length !== match.totalRounds) {
+    throw new Error(`match ran ${match.roundScores.length} of ${match.totalRounds} rounds`);
+  }
   const result = matchResult(match);
   if (result.winners.length < 1) throw new Error('match produced no winner');
   for (const seat of result.winners) winCounts[seat] += 1;
 }
 
-console.log(`ok - ${MATCHES} matches x 10 rounds completed`);
+console.log(`ok - ${MATCHES} matches x ${DEFAULT_ROUNDS} rounds completed`);
 console.log(`     longest round: ${worstTurns} turns`);
 console.log(`     match wins by seat (seat 2 is the easy bot): ${winCounts.join(', ')}`);

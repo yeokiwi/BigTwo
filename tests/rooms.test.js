@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomStore, GameError, PHASE, sanitizeName } from '../server/rooms.js';
 import { legalMoves } from '../shared/bigtwo/rules.js';
+import { DEFAULT_ROUNDS, MAX_ROUNDS, ROUND_OPTIONS } from '../shared/bigtwo/match.js';
 import { classify } from '../shared/bigtwo/combos.js';
 
 /**
@@ -105,6 +106,54 @@ test('bots can be added, removed and re-graded in the lobby', () => {
   assert.equal(room.seats[1].difficulty, 'normal');
   store.removeSeat(room, 'p1', 1);
   assert.equal(room.seats[1], null);
+});
+
+test('a new room defaults to ten rounds', () => {
+  const { store } = makeStore();
+  const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
+  assert.equal(room.totalRounds, DEFAULT_ROUNDS);
+  const view = store.viewFor(room, 'p1');
+  assert.equal(view.totalRounds, DEFAULT_ROUNDS);
+  assert.deepEqual(view.roundOptions, ROUND_OPTIONS);
+});
+
+test('the host sets the match length before the game starts', () => {
+  const { store } = makeStore();
+  const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
+  store.joinRoom(room.code, { playerId: 'p2', name: 'Bob' });
+
+  assert.equal(store.setRounds(room, 'p1', 5), 5);
+  assert.equal(room.totalRounds, 5);
+  assert.equal(room.match.totalRounds, 5);
+  assert.equal(store.viewFor(room, 'p2').totalRounds, 5, 'everyone sees the new length');
+
+  assert.throws(() => store.setRounds(room, 'p2', 3), /Only the host/);
+  assert.throws(() => store.setRounds(room, 'p1', 0), /between 1 and 20/);
+  assert.throws(() => store.setRounds(room, 'p1', MAX_ROUNDS + 1), /between 1 and 20/);
+  assert.throws(() => store.setRounds(room, 'p1', 'many'), /between 1 and 20/);
+  assert.equal(room.totalRounds, 5, 'a rejected value changes nothing');
+
+  store.startGame(room, 'p1');
+  assert.equal(room.match.totalRounds, 5, 'the choice carries into the match');
+  assert.throws(() => store.setRounds(room, 'p1', 10), /already started/);
+});
+
+test('the match length can also be set as the game is started', () => {
+  const { store } = makeStore();
+  const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
+  store.startGame(room, 'p1', { botDifficulty: 'easy', rounds: 3 });
+  assert.equal(room.totalRounds, 3);
+  assert.equal(room.match.totalRounds, 3);
+  assert.equal(store.viewFor(room, 'p1').totalRounds, 3);
+});
+
+test('an out-of-range length at start time is refused and nothing begins', () => {
+  const { store } = makeStore();
+  const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
+  assert.throws(() => store.startGame(room, 'p1', { rounds: 99 }), /between 1 and 20/);
+  assert.equal(room.phase, PHASE.LOBBY);
+  assert.equal(room.round, null);
+  assert.equal(room.totalRounds, DEFAULT_ROUNDS);
 });
 
 test('starting the game fills the empty seats with bots', () => {
@@ -228,6 +277,25 @@ test('a full match runs ten rounds and produces a winner', () => {
   assert.equal(room.phase, PHASE.PLAYING);
   assert.equal(room.match.roundNumber, 1);
   assert.deepEqual(store.viewFor(room, 'p1').scoreboard.totals, [0, 0, 0, 0]);
+});
+
+test('a three-round match ends after three rounds, not ten', () => {
+  const { store, scheduler } = makeStore();
+  const room = store.createRoom({ playerId: 'p1', name: 'Alice' });
+  store.startGame(room, 'p1', { rounds: 3 });
+
+  scheduler.drain();
+
+  assert.equal(room.phase, PHASE.MATCH_END);
+  const view = store.viewFor(room, 'p1');
+  assert.equal(view.scoreboard.rounds.length, 3);
+  assert.equal(view.totalRounds, 3);
+  assert.equal(view.result.winners.length >= 1, true);
+
+  // A rematch keeps the length the host picked.
+  store.playAgain(room, 'p1');
+  assert.equal(room.match.totalRounds, 3);
+  assert.equal(store.viewFor(room, 'p1').scoreboard.rounds.length, 0);
 });
 
 test('the host can skip the break between rounds', () => {

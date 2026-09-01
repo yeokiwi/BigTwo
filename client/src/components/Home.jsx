@@ -81,7 +81,7 @@ export function Home({ connected, actions, name, rememberName, initialCode = '' 
           <li>Beat the last play with the same number of cards, or pass. Three passes clear the table.</li>
           <li>Five-card hands rank straight &lt; flush &lt; full house &lt; four of a kind &lt; straight flush.</li>
           <li>Empty your hand first to score nothing. Everyone else scores their leftover cards — doubled at 10 cards, tripled at 13.</li>
-          <li>Lowest total after 10 rounds wins.</li>
+          <li>Lowest total at the end of the match wins. The host picks the length — ten rounds by default.</li>
         </ul>
       </details>
     </div>

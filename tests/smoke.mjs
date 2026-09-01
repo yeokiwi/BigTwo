@@ -82,6 +82,13 @@ try {
   check('guest joined and both see two players', (await host.locator('.seat-row').count()) === 4);
   check('guest is not the host', (await guest.locator('.host-controls').count()) === 0);
 
+  // --- the host picks how many rounds the match runs -----------------------
+  const roundsSelect = host.locator('.host-controls select').first();
+  check('the length defaults to ten rounds', (await roundsSelect.inputValue()) === '10');
+  await roundsSelect.selectOption('5');
+  await guest.waitForFunction(() => /5 rounds/.test(document.body.textContent), null, { timeout: 5000 });
+  check('the guest sees the length the host chose', /5 rounds/.test(await guest.textContent('body')));
+
   // --- host starts the game, empty seats become bots -----------------------
   await host.getByRole('button', { name: /Start with 2 bots/ }).click();
   await host.waitForSelector('.hand .card', { timeout: 10000 });
@@ -89,7 +96,7 @@ try {
   check('host was dealt 13 cards', (await host.locator('.hand .card').count()) === 13);
   check('guest was dealt 13 cards', (await guest.locator('.hand .card').count()) === 13);
   check('two bots took the empty seats', (await host.locator('.seat-panel .tag.bot').count()) === 2);
-  check('scoreboard shows round 1 of 10', /Round 1 of 10/.test(await host.textContent('.scoreboard')));
+  check('scoreboard shows round 1 of 5', /Round 1 of 5/.test(await host.textContent('.scoreboard')));
 
   // --- whoever holds the 3 of diamonds opens -------------------------------
   const findTurnPage = async () => {
